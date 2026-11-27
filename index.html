@@ -17,15 +17,17 @@
 <div id="msg">Loading the island...</div>
 <script>
 (async()=>{
-const parts=["v5/game.p1", "v5/g01", "v5/g02", "v5/g03", "v5/g04", "v5/g05", "v6/g06", "v5/g07", "v5/g08", "v5/g09", "v5/g10", "v5/g11", "v5/g12", "v5/g13"],expected=90743,msg=document.getElementById('msg');
+const parts=["v5/game.p1", "v8/v5/g01", "v8/v5/g02", "v5/g03", "v5/g04", "v8/v5/g05", "v6/g06", "v5/g07", "v5/g08", "v5/g09", "v5/g10", "v8/v5/g11", "v8/v5/g12", "v5/g13"],expected=91775,msg=document.getElementById('msg');
 try{
 const art=fetch('shark.js').then(r=>r.ok?r.text():'').catch(()=>'');
 const art2=fetch('avatars.js').then(r=>r.ok?r.text():'').catch(()=>'');
+const art3=Promise.all(['v8/b1','v8/b2','v8/b3'].map(p=>fetch(p+'.js').then(r=>r.ok?r.text():'').catch(()=>''))).then(a=>a.join(''));
 const texts=await Promise.all(parts.map(p=>fetch(p+'.js').then(r=>{if(!r.ok)throw new Error(p+' '+r.status);return r.text()})));
 const code=(texts.join('')).replace(/\n+$/,'');
 if(code.length!==expected)throw new Error('size '+code.length+' vs '+expected);
 try{(0,eval)(await art)}catch(e){window.SharkArt=null}
 try{(0,eval)(await art2)}catch(e){window.AvatarArt=null}
+try{(0,eval)(await art3)}catch(e){window.BuddyArt=null}
 (0,eval)(code);
 msg.remove();
 }catch(err){msg.textContent='Oops, the island did not load ('+err.message+'). Try refreshing!';}
