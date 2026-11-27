@@ -14,7 +14,7 @@
 <div id="msg">Loading the island...</div>
 <script>
 (async()=>{
-const parts=["game.p1", "g01", "g02", "g03", "g04", "g05", "g06", "g07", "g08", "g09", "g10", "g11", "g12", "g13"],expected=90601,msg=document.getElementById('msg');
+const parts=["game.p1", "g01", "g02", "g03", "g04", "g05", "g06", "g07", "g08", "g09", "g10", "g11", "g12", "g13"],expected=90620,msg=document.getElementById('msg');
 try{
 const texts=await Promise.all(parts.map(p=>fetch(p+'.js',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(p+' '+r.status);return r.text()})));
 const code=(texts.join('')).replace(/\n+$/,'');
