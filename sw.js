@@ -1,5 +1,5 @@
-const CACHE = 'shark-dino-island-v4';
-const FILES = ['./', './index.html', './game.js', './manifest.json', './assets/island.svg', './assets/icon-192.png', './assets/icon-512.png'];
+const CACHE = 'shark-dino-island-v5';
+const FILES = ['./', './index.html', './manifest.json', './assets/island.svg', './assets/icon-192.png', './assets/icon-512.png', './v5/game.p1.js', './v5/g01.js', './v5/g02.js', './v5/g03.js', './v5/g04.js', './v5/g05.js', './v5/g06.js', './v5/g07.js', './v5/g08.js', './v5/g09.js', './v5/g10.js', './v5/g11.js', './v5/g12.js', './v5/g13.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
   self.skipWaiting();
