@@ -9,8 +9,36 @@
     Jack: { color: '#4ac9f2', hoodie: '#722b47', hair: '#a66d43', style: 'spiky', eyes: '#4d92d4' },
     Isaiah: { color: '#be74ff', hoodie: '#eee0bd', hair: '#38281f', style: 'short', eyes: '#4a7856', fancy: true }
   };
+  const roster = [
+    { kind: 'trex', name: 'T-REX', emoji: '🦖', color: '#79c48b', light: '#bce5ac', size: 1.38, speed: 1.3, big: true },
+    { kind: 'triceratops', name: 'TRICERATOPS', emoji: '🦕', color: '#ed977f', light: '#ffd2a5', size: 1.04, speed: 1.2 },
+    { kind: 'stegosaurus', name: 'STEGOSAURUS', emoji: '🦕', color: '#88bc82', light: '#c6e2a2', size: 1.03, speed: 1.1 },
+    { kind: 'raptor', name: 'VELOCIRAPTOR', emoji: '🏃', color: '#e5ad6d', light: '#ffe0a3', size: .8, speed: 4 },
+    { kind: 'brachiosaurus', name: 'BRACHIOSAURUS', emoji: '🦕', color: '#80c9ba', light: '#b8ebd4', size: 1.13, speed: .8, big: true },
+    { kind: 'spinosaurus', name: 'SPINOSAURUS', emoji: '⛵', color: '#b57ba7', light: '#e9b7c9', size: 1.27, speed: 1, big: true },
+    { kind: 'ankylosaurus', name: 'ANKYLOSAURUS', emoji: '🛡️', color: '#9ca777', light: '#cbd3a0', size: 1.02, speed: .9 },
+    { kind: 'pachycephalosaurus', name: 'PACHYCEPHALOSAURUS', emoji: '🥚', color: '#deaf67', light: '#ffe09b', size: .9, speed: 2 },
+    { kind: 'parasaurolophus', name: 'PARASAUROLOPHUS', emoji: '🎺', color: '#b88fc6', light: '#e4c1ed', size: 1.05, speed: 1.4 },
+    { kind: 'dilophosaurus', name: 'DILOPHOSAURUS', emoji: '🌼', color: '#84c49a', light: '#bfe9b6', size: .9, speed: 1.9 },
+    { kind: 'ptero', name: 'PTERODACTYL', emoji: '🪽', color: '#b18cdb', light: '#e6bbec', size: 1.1, speed: 2.6, zone: 'sky' },
+    { kind: 'mosasaurus', name: 'MOSASAURUS', emoji: '🌊', color: '#669bc5', light: '#c6e6eb', size: 1.05, speed: 1.2, zone: 'water' },
+    { kind: 'plesiosaurus', name: 'PLESIOSAURUS', emoji: '🫧', color: '#81c4b4', light: '#caede1', size: 1.05, speed: .8, zone: 'water' },
+    { kind: 'megalodon', name: 'MEGALODON', emoji: '🦈', color: '#679ac1', light: '#d7edf4', size: 1.42, speed: .85, big: true, zone: 'water' },
+    { kind: 'ghost', name: 'GHOST DINO', emoji: '👻', color: '#b8edf0', light: '#e3fbfa', size: .92, speed: 1.1 }
+  ];
+  const collectionKinds = roster.filter(d => d.kind !== 'ptero' && d.kind !== 'ghost');
+  const biomeWeights = [
+    ['ghost','ghost','dilophosaurus','ptero','parasaurolophus','triceratops','mosasaurus'],
+    ['trex','trex','triceratops','triceratops','raptor','raptor','brachiosaurus','stegosaurus','parasaurolophus','ptero','dilophosaurus'],
+    ['ankylosaurus','ankylosaurus','pachycephalosaurus','stegosaurus','trex','spinosaurus','ptero','mosasaurus'],
+    ['spinosaurus','spinosaurus','mosasaurus','megalodon','megalodon','parasaurolophus','ptero','raptor'],
+    ['plesiosaurus','plesiosaurus','mosasaurus','megalodon','pachycephalosaurus','brachiosaurus','ptero']
+  ];
+  const pickDino = biome => { const choices=biomeWeights[biome]; return choices[Math.floor(rand(0,choices.length))]; };
+  const isWater = kind => roster.find(d => d.kind === kind)?.zone === 'water';
+  const dinoY = kind => isWater(kind) ? rand(439,452) : kind === 'ptero' ? rand(205,285) : rand(345,400);
   const state = {
-    screen: 'picker', selected: [], players: [], objects: [], dinos: [], shots: [], particles: [], pointers: new Map(), theme: 'night', tool: 'none', time: 0, shake: 0, message: 'Pick your rider(s)!', messageTime: 4, audio: null, lastFrame: 0, scale: 1, ox: 0, oy: 0, camera: 0, speed: 50, nextSpawn: 920, biome: 0, previousBiome: 0, biomeTime: 0, biomeLength: 48, transition: 1, bannerTime: 0, banner: '', stars: [], coins: 0, smashes: 0, power: null, powerTime: 0, powerIndex: 0,
+    screen: 'picker', selected: [], players: [], objects: [], dinos: [], shots: [], particles: [], pointers: new Map(), theme: 'night', tool: 'none', time: 0, shake: 0, message: 'Pick your rider(s)!', messageTime: 4, audio: null, lastFrame: 0, scale: 1, ox: 0, oy: 0, camera: 0, speed: 50, nextSpawn: 920, biome: 0, previousBiome: 0, biomeTime: 0, biomeLength: 48, transition: 1, bannerTime: 0, banner: '', stars: [], coins: 0, smashes: 0, power: null, powerTime: 0, powerIndex: 0, dinoIndex: -1, discovered: new Set(), met: new Set(),
   };
   const tools = [
     { key: 'block', label: 'BLOCKS', emoji: '🧱', color: '#f39b42' },
@@ -48,15 +76,15 @@
     if (!state.audio) return;
     const ac = state.audio, now = ac.currentTime;
     const osc = ac.createOscillator(), gain = ac.createGain();
-    const values = { pop: [440, 720], chomp: [180, 320], splat: [640, 260], join: [520, 880], plop: [300, 460], sparkle: [780, 1040], theme: [420, 620] };
+    const values = { roar: [210, 520], pop: [440, 720], chomp: [180, 320], splat: [640, 260], join: [520, 880], plop: [300, 460], sparkle: [780, 1040], theme: [420, 620] };
     const [from, to] = values[kind] || values.pop;
-    osc.type = kind === 'chomp' ? 'triangle' : 'sine';
+    osc.type = kind === 'chomp' || kind === 'roar' ? 'triangle' : 'sine';
     osc.frequency.setValueAtTime(from, now);
-    osc.frequency.exponentialRampToValueAtTime(to, now + (kind === 'chomp' ? .17 : .11));
+    osc.frequency.exponentialRampToValueAtTime(to, now + (kind === 'roar' ? .3 : kind === 'chomp' ? .17 : .11));
     gain.gain.setValueAtTime(.0001, now);
     gain.gain.exponentialRampToValueAtTime(.09, now + .015);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .22);
-    osc.connect(gain); gain.connect(ac.destination); osc.start(now); osc.stop(now + .23);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + (kind === 'roar' ? .36 : .22));
+    osc.connect(gain); gain.connect(ac.destination); osc.start(now); osc.stop(now + (kind === 'roar' ? .37 : .23));
   };
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -73,16 +101,19 @@
   function enterIsland() {
     if (!state.selected.length) return;
     state.players = state.selected.map(makePlayer);
-    state.dinos = [makeDino(550, 365), makeDino(702, 328), makeDino(424, 388)];
+    state.dinos = [makeDino(550, 365, 'ghost'), makeDino(702, 328, 'parasaurolophus'), makeDino(424, 388, 'triceratops')];
     state.objects = [
       { type: 'tree', x: 335, y: 302, size: 1, health: 2 }, { type: 'house', x: 780, y: 365, size: 1, health: 3 },
       { type: 'rock', x: 628, y: 395, size: 1, health: 2 }, { type: 'tree', x: 852, y: 295, size: .8, health: 2 },
       { type: 'pumpkin', x: 490, y: 320, size: .8, health: 1 }, { type: 'rock', x: 368, y: 409, size: .7, health: 2 },
     ];
-    state.camera=0; state.nextSpawn=920; state.biome=0; state.previousBiome=0; state.biomeTime=0; state.transition=1; state.biomeLength=48; state.bannerTime=3; state.banner=biomes[0].name; state.stars=[]; state.coins=0; state.smashes=0; state.power=null; state.powerTime=0;
+    state.camera=0; state.nextSpawn=920; state.biome=0; state.previousBiome=0; state.biomeTime=0; state.transition=1; state.biomeLength=48; state.bannerTime=3; state.banner=biomes[0].name; state.stars=[]; state.coins=0; state.smashes=0; state.power=null; state.powerTime=0; state.discovered.clear(); state.met.clear(); state.dinoIndex=-1;
     state.screen = 'game'; state.tool = 'none'; sound('join'); setMessage('Ready, set, SPLASH! Drag to swim!');
   }
-  function makeDino(x, y, kind = 'dino') { return { x, y, vx: rand(-14, 14), vy: 0, wobble: rand(0, 6), spin: 0, kind, color: ['#8cdb8a', '#ff9cc3', '#8de1e6'][Math.floor(rand(0, 3))], ghost: kind === 'dino' && Math.random() > .45, size: rand(.8, 1.12) }; }
+  function makeDino(x, y, kind = 'trex') {
+    const species = roster.find(d => d.kind === kind) || roster[0];
+    return { x, y, vx: species.kind === 'raptor' ? rand(28, 50) : rand(-8, 8), wobble: 0, spin: 0, phase: rand(0, 6), ...species, health: species.big ? 3 : 1, maxHealth: species.big ? 3 : 1, invulnerable: 0 };
+  }
   function toWorld(event) {
     const rect = canvas.getBoundingClientRect(), dpr = canvas.width / rect.width;
     return { x: (event.clientX - rect.left) * dpr, y: (event.clientY - rect.top) * dpr };
@@ -107,10 +138,10 @@
   }
   function spawnAt(x, y, kind) {
     const wx=worldX(x);
-    if (kind === 'block') state.objects.push({ type: 'block', x: wx, y, size: rand(.75, 1.1), health: 2, vx: rand(-25, 25), vy: -30 });
-    if (kind === 'dino') state.dinos.push(makeDino(wx, y));
+    if (kind === 'block' && state.objects.length < 85) state.objects.push({ type: 'block', x: wx, y, size: rand(.75, 1.1), health: 2, vx: rand(-25, 25), vy: -30 });
+    if (kind === 'dino') { const selected=roster[state.dinoIndex < 0 ? 0 : state.dinoIndex]; if (state.dinos.length < 27) state.dinos.push(makeDino(wx, selected.zone ? dinoY(selected.kind) : y, selected.kind)); }
     if (kind === 'shark' && state.players.length < 6) state.players.push({ ...makePlayer(state.selected[Math.min(state.players.length, state.selected.length - 1)] || 'Jack', state.players.length), x, y, tx: x, ty: y, name: 'Shark buddy', avatar: null });
-    sound('plop'); puff(wx, y, 12, '#f8cf68'); setMessage(kind === 'block' ? 'A wobbly block!' : kind === 'dino' ? 'A new dino pal!' : 'Shark buddy joins the splash!');
+    sound('plop'); puff(wx, y, 12, '#f8cf68'); setMessage(kind === 'block' ? 'A wobbly block!' : kind === 'dino' ? `${roster[Math.max(0,state.dinoIndex)].name} joins the party!` : 'Shark buddy joins the splash!');
   }
   function handleDown(event) {
     event.preventDefault(); startAudio(); canvas.setPointerCapture(event.pointerId);
@@ -130,7 +161,7 @@
     if (p.x >= 198 && p.x <= 316 && p.y < 70) { state.speed = state.speed === 50 ? 85 : 50; sound('pop'); setMessage(state.speed === 85 ? 'ZOOM ZOOM!' : 'Easy cruising!'); return; }
     if (p.x > 820 && p.y < 105) { state.theme = state.theme === 'night' ? 'day' : 'night'; sound('theme'); setMessage(state.theme === 'day' ? 'Sunny island time!' : 'Pumpkin moon time!'); return; }
     const tool = toolbarHit(p.x, p.y);
-    if (tool) { state.tool = state.tool === tool ? 'none' : tool; sound('pop'); return; }
+    if (tool) { if (tool === 'dino') { state.dinoIndex = (state.dinoIndex + 1) % roster.length; state.tool = 'dino'; setMessage(`${roster[state.dinoIndex].name}! Tap the island to add one!`); } else state.tool = state.tool === tool ? 'none' : tool; sound('pop'); return; }
     if (p.y > 462) return;
     if (state.tool !== 'none') { spawnAt(clamp(p.x, 80, 890), clamp(p.y, 230, 425), state.tool); return; }
     let chosen = null, dist = Infinity;
@@ -195,8 +226,8 @@
   }
   function puff(x, y, count, color, fancy = false) {
     const n = fancy ? count * 2 : count;
-    if (state.particles.length > 230) state.particles.splice(0, state.particles.length-200);
-    for (let i = 0; i < n; i++) state.particles.push({ x, y, vx: rand(-145, 145), vy: rand(-180, 30), t: 0, life: rand(.6, 1.35), color: Math.random() > .5 && fancy ? ['#ff85d3', '#ffe77c', '#8ef6ff'][Math.floor(rand(0, 3))] : color, size: rand(3, fancy ? 9 : 7), star: fancy && Math.random() > .55 });
+    if (state.particles.length > 200) state.particles.splice(0, state.particles.length-180);
+    for (let i = 0; i < Math.min(n, 230-state.particles.length); i++) state.particles.push({ x, y, vx: rand(-145, 145), vy: rand(-180, 30), t: 0, life: rand(.6, 1.35), color: Math.random() > .5 && fancy ? ['#ff85d3', '#ffe77c', '#8ef6ff'][Math.floor(rand(0, 3))] : color, size: rand(3, fancy ? 9 : 7), star: fancy && Math.random() > .55 });
   }
   function hit(target, fancy = false) {
     if (!target) return;
@@ -209,22 +240,35 @@
         state.objects.splice(state.objects.indexOf(target), 1);
         puff(target.x, target.y - 15, 24, '#ffe88a', fancy); celebrateSmash(); state.shake = Math.max(state.shake, 5);
       } else setMessage('Wobble wobble!');
-    } else if (state.dinos.includes(target) || state.players.includes(target)) {
+    } else if (state.dinos.includes(target)) {
+      if (target.popTimer || target.invulnerable > 0) return;
+      const first = !state.met.has(target.kind);
+      if (first) { state.met.add(target.kind); if (collectionKinds.some(d => d.kind === target.kind)) state.discovered.add(target.kind); }
+      target.health -= 1; target.invulnerable = .13;
+      puff(target.x, target.y - 10, target.health ? 10 : target.big ? 34 : 20, '#fff08b', fancy || target.big);
+      if (target.health <= 0) {
+        target.popTimer = .48;
+        celebrateSmash(target.big ? 3 : 1);
+        state.shake = Math.max(state.shake, target.big ? 8 : 3);
+        if(target.big) sound('roar');
+      } else { setMessage(`${target.name} wiggles! ${target.health} more!`); sound('plop'); }
+      if (first) { state.banner = `NEW DINO! ${target.name}!`; state.bannerTime = 3; setMessage(state.banner); }
+    } else if (state.players.includes(target)) {
       if (target.popTimer) return;
       target.popTimer = .48;
-      puff(state.players.includes(target)?worldX(target.x):target.x, target.y - 10, 20, '#fff08b', fancy || target.avatar?.fancy);
+      puff(worldX(target.x), target.y - 10, 20, '#fff08b', fancy || target.avatar?.fancy);
       celebrateSmash(); state.shake = Math.max(state.shake, 3);
     }
     sound('pop');
   }
 
-  function celebrateSmash() {
-    state.smashes++;
-    if(state.smashes%20===0) {
+  function celebrateSmash(points = 1) {
+    const before = state.smashes; state.smashes += points;
+    if(Math.floor(state.smashes/20)>Math.floor(before/20)) {
       state.power=['RAINBOW BLASTER','GIANT SHARK','RAPID CONFETTI'][state.powerIndex++%3];
       state.powerTime=10; state.bannerTime=3; state.banner=`POWER-UP! ${state.power}!`; setMessage(state.banner); sound('sparkle');
     } else setMessage('BOING! Silly smash!');
-    if(state.smashes%100===0) {state.banner=`${state.smashes} SMASHES! WOW!`;state.bannerTime=3;setMessage(state.banner);}
+    if(Math.floor(state.smashes/100)>Math.floor(before/100)) {state.banner=`${state.smashes} SMASHES! WOW!`;state.bannerTime=3;setMessage(state.banner);}
   }
   function generateAhead() {
     while(state.nextSpawn < state.camera+W+500) {
@@ -234,12 +278,12 @@
         const type=kinds[Math.floor(rand(0,kinds.length))];
         state.objects.push({type,x:x+rand(-45,45),y:type==='tree'?rand(325,385):type==='block'?rand(350,410):type==='fish'?rand(380,425):rand(365,415),size:rand(.75,1.25),health:type==='house'?3:type==='pumpkin'?1:2,spin:0,wobble:0});
       }
-      if(state.dinos.length<27 && Math.random()<.72) {const kind=Math.random()<.22?'longneck':Math.random()<.18?'ptero':'dino';state.dinos.push(makeDino(x+rand(55,130),kind==='ptero'?rand(220,300):rand(335,405),kind));}
+      if(state.dinos.length<27 && Math.random()<.8) {const kind=pickDino(biome);state.dinos.push(makeDino(x+rand(55,130),dinoY(kind),kind));}
       if(state.stars.length<32) state.stars.push({x:x+rand(50,190),y:rand(345,420),phase:rand(0,6),kind:Math.random()<.5?'star':'coin'});
       if(Math.floor(x/1050)!==Math.floor((x+245)/1050) && state.objects.length<85) {
         const type=['tower','parade','volcano','octopus'][Math.floor(x/1050)%4];
         state.objects.push({type,x:x+125,y:407,size:1,health:5,wobble:0,spin:0});
-        if(type==='parade' && state.dinos.length<24) for(let i=0;i<4;i++) state.dinos.push(makeDino(x+30+i*65,365+i%2*25,i%2?'longneck':'dino'));
+        if(type==='parade' && state.dinos.length<24) for(let i=0;i<4;i++) state.dinos.push(makeDino(x+30+i*65,365+i%2*25,i%2?'brachiosaurus':'raptor'));
       }
       state.nextSpawn+=rand(195,265);
     }
@@ -271,22 +315,94 @@
     drawAvatar(-5, -27, avatar, .78); ctx.restore();
   }
   function drawDino(d) {
-    ctx.save(); ctx.translate(d.x, d.y + Math.sin(state.time*3+d.wobble)*3*d.wobble); ctx.rotate(d.spin * Math.min(1, d.wobble) + Math.sin(state.time*2+d.wobble)*.035); ctx.scale(d.size,d.size);
-    ctx.globalAlpha = d.ghost ? .83 : 1; ctx.fillStyle = d.color;
-    if(d.kind==='ptero') {
-      ctx.beginPath();ctx.moveTo(-37,-5);ctx.quadraticCurveTo(-22,-43,0,-11);ctx.quadraticCurveTo(20,-42,39,-5);ctx.quadraticCurveTo(21,-13,0,4);ctx.quadraticCurveTo(-18,-12,-37,-5);ctx.fill();
-      ctx.beginPath();ctx.ellipse(0,0,16,13,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(10,-4);ctx.lineTo(34,4);ctx.lineTo(12,8);ctx.fill();
-      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(9,-4,4,0,Math.PI*2);ctx.fill();ctx.fillStyle='#38344f';ctx.beginPath();ctx.arc(10,-4,2,0,Math.PI*2);ctx.fill();ctx.restore();return;
+    const t = state.time * d.speed + d.phase;
+    const sea = d.zone === 'water';
+    const flap = Math.sin(t * 2) * 10;
+    const bounce = sea ? Math.sin(t) * 4 : d.kind === 'ptero' ? Math.sin(t) * 8 : Math.sin(t * 2) * (d.kind === 'raptor' ? 5 : d.kind === 'pachycephalosaurus' ? 4 : 2);
+    ctx.save(); ctx.translate(d.x, d.y + bounce);
+    ctx.rotate(Math.sin(t) * (sea ? .035 : .025) + d.spin * Math.min(1, d.wobble));
+    ctx.scale(d.size, d.size);
+    ctx.globalAlpha = d.kind === 'ghost' ? .78 : 1;
+    const body = d.color, light = d.light;
+    const oval = (x,y,rx,ry,color=body) => { ctx.fillStyle=color; ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill(); };
+    const poly = (points,color=body) => {ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...points[0]);for(const p of points.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.fill();};
+    const curve = (points,color=body,width=10) => {ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i+1<points.length;i+=2)ctx.quadraticCurveTo(...points[i],...points[i+1]);if(points.length%2===0)ctx.lineTo(...points[points.length-1]);ctx.stroke();};
+    const eye = (x,y,r=5) => {oval(x,y,r,r,'#fff');oval(x+1.5,y+.5,r*.39,r*.49,'#31324e');oval(x-.9,y-1.7,1.3,1.3,'#fff');};
+    const smile = (x,y,w=13) => {ctx.strokeStyle='#764765';ctx.lineWidth=2;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-w/2,y);ctx.quadraticCurveTo(x,y+9,x+w/2,y);ctx.stroke();};
+    const feet = (x1,x2,y=15) => {for(const x of [x1,x2]){curve([[x,-1],[x+Math.sin(t*3+x)*2,12],[x+2,y]],body,8);oval(x+5,y,9,4,light);}};
+    if (d.kind === 'ptero') {
+      poly([[-7,-3],[-39,-25+flap],[-48,5+flap],[-13,12]],light);
+      poly([[3,-4],[27,-29-flap],[49,5-flap],[11,13]],body);
+      oval(0,0,18,11);poly([[10,-4],[41,2],[12,10]],light);
+      poly([[-1,-8],[10,-26],[17,-5]],body);eye(10,-5);smile(23,6,10);
+    } else if (sea) {
+      if(d.kind === 'plesiosaurus') {
+        curve([[7,2],[13,-18],[18,-34],[25,-39]],body,13);
+        oval(0,7,36,13);oval(27,-39,14,9);oval(-1,12,25,6,light);
+        poly([[-29,6],[-52,16],[-48,3]],body);
+        for(const x of [-14,20])poly([[x,11],[x-13,27],[x+9,18]],light);
+        eye(34,-42,4);smile(34,-35,11);
+      } else {
+        poly([[-34,-2],[-64,-18],[-53,0],[-66,21],[-30,12]],body);
+        oval(0,0,d.kind==='megalodon'?46:40,d.kind==='megalodon'?23:18);
+        poly([[-7,-13],[8,-34],[19,-13]],light);
+        poly([[0,11],[-19,29],[23,16]],body);
+        oval(15,10,26,9,light);
+        if(d.kind==='mosasaurus') {oval(37,2,19,12,body);oval(45,9,13,4,light);}
+        eye(d.kind==='mosasaurus'?39:27,-7,5.5);smile(d.kind==='mosasaurus'?46:35,8,19);
+        if(d.kind==='megalodon') {for(let i=0;i<3;i++)curve([[8+i*7,8],[10+i*7,13]],'#668eac',1.5);}
+      }
+    } else {
+      // Silhouette details live behind the body so every species reads at toy scale.
+      if(d.kind==='brachiosaurus') {
+        curve([[14,1],[18,-38],[22+Math.sin(t)*3,-65],[30+Math.sin(t)*4,-75]],body,16);
+        oval(32+Math.sin(t)*4,-75,17,10);
+      }
+      if(d.kind==='spinosaurus') {
+        poly([[-29,-3],[-26,-20],[-18+Math.sin(t)*2,-46],[-7,-34],[4+Math.sin(t)*3,-52],[17,-35],[29,-5]],'#f6a66b');
+        for(let i=0;i<4;i++)curve([[-19+i*11,-18],[-17+i*11,-34]],'#ffe5aa',1.5);
+      }
+      if(d.kind==='stegosaurus') {
+        for(let i=0;i<5;i++)poly([[-29+i*13,-9],[-22+i*13,-29-(i%2)*7+Math.sin(t+i)*2],[-15+i*13,-10]],'#ffc474');
+      }
+      if(d.kind==='ankylosaurus') {
+        for(let i=0;i<6;i++)poly([[-31+i*11,-9],[-26+i*11,-18],[-20+i*11,-10]],'#d3b78f');
+      }
+      if(d.kind==='triceratops') {
+        poly([[14,-4],[12,-42],[28,-48],[49,-26],[42,3]],'#edb5a0');
+        poly([[20,-32],[17,-54],[29,-35]],'#fff0d5');
+        poly([[37,-29],[43,-49],[46,-24]],'#fff0d5');
+      }
+      if(d.kind==='parasaurolophus')curve([[19,-22],[10,-43],[-4,-49]],'#d98fba',11);
+      if(d.kind==='dilophosaurus') {for(let i=0;i<7;i++){const a=i*Math.PI/3, pulse=1+Math.sin(t*2)*.08;poly([[25,-17],[25+Math.cos(a)*28*pulse,-17+Math.sin(a)*27*pulse],[29+Math.cos(a+.3)*26*pulse,-17+Math.sin(a+.3)*25*pulse]],i%2?'#ffcd78':'#f39a9a');}}
+      if(d.kind==='ghost') {poly([[-24,4],[-33,18],[-22,13],[-10,19],[2,13],[16,19],[31,6]],'#d8f7f8');}
+      else {
+        const tail = d.kind==='stegosaurus'||d.kind==='ankylosaurus' ? -61 : -53;
+        poly([[-20,-6],[tail,3],[-40,14],[-23,11]],body);
+        if(d.kind==='stegosaurus')for(const [x,y] of [[-48,0],[-55,7],[-54,-8],[-62,3]])poly([[x,y],[x-12,y-4],[x-2,y+3]],'#ffe5aa');
+        if(d.kind==='ankylosaurus')oval(-59,5+Math.sin(t*2)*4,12,10,'#ad8459');
+      }
+      const long = d.kind==='brachiosaurus', runner = d.kind==='raptor';
+      feet(-16,15,runner?19:16);
+      oval(0,0,runner?25:31,runner?13:19);
+      oval(2,6,19,8,light);
+      if(d.kind==='ankylosaurus') {for(let x=-22;x<=22;x+=10)oval(x,-13,6,4,'#c7ad82');}
+      if(!long) {
+        const big = d.kind==='trex';
+        oval(big?23:27,-19,big?24:runner?14:19,big?21:runner?13:16);
+        oval(big?38:37,-11,big?19:14,8,light);
+        if(d.kind==='triceratops')poly([[43,-12],[60,-20],[49,-7]],'#fff0d5');
+        if(d.kind==='pachycephalosaurus')oval(25,-32+Math.sin(t*2)*2,17,11,'#ffe49f');
+        if(d.kind==='parasaurolophus')oval(25,-25,10,5,'#efc4d8');
+        if(d.kind==='dilophosaurus') {poly([[16,-32],[13,-46],[26,-35]],'#f5a986');poly([[29,-31],[34,-45],[37,-28]],'#f5a986');}
+        if(big || runner || d.kind==='spinosaurus' || d.kind==='dilophosaurus') {
+          curve([[13,-10],[25,-1],[29,0]],body,big?5:4);oval(28,1,4,3,light);
+        }
+        eye(big?30:33,-26,big?7:5);smile(big?43:41,-10,big?18:13);
+      } else {eye(36+Math.sin(t)*4,-79,5);smile(40+Math.sin(t)*4,-68,13);}
+      if(d.kind==='ghost') {oval(-9,-21,7,7,'#fff');eye(32,-26,5);smile(41,-9);}
     }
-    if(d.kind==='longneck') { ctx.beginPath();ctx.moveTo(13,3);ctx.quadraticCurveTo(22,-35,20,-55);ctx.quadraticCurveTo(24,-75,42,-63);ctx.quadraticCurveTo(50,-51,33,-48);ctx.lineTo(30,8);ctx.fill(); }
-    ctx.beginPath(); ctx.ellipse(0,0,27,19,0,0,Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-18,5); ctx.quadraticCurveTo(-43,25,-55,17); ctx.quadraticCurveTo(-39,10,-28,-6); ctx.fill();
-    if(d.kind!=='longneck'){ctx.beginPath(); ctx.ellipse(19,-17,14,21,-.3,0,Math.PI*2); ctx.fill();}
-    ctx.beginPath(); ctx.moveTo(10,-29); ctx.lineTo(8,-38); ctx.lineTo(18,-31); ctx.moveTo(22,-31); ctx.lineTo(29,-38); ctx.lineTo(30,-27); ctx.fill();
-    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(d.kind==='longneck'?36:23,d.kind==='longneck'?-60:-23,6,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#333753'; ctx.beginPath(); ctx.arc(d.kind==='longneck'?38:25,d.kind==='longneck'?-60:-23,2.6,0,Math.PI*2); ctx.fill();
-    ctx.strokeStyle='#795469'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(28,-10,5,.2,2.7); ctx.stroke();
-    ctx.fillStyle='#fff4da'; for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-5+i*8,-16);ctx.lineTo(-1+i*8,-24);ctx.lineTo(3+i*8,-16);ctx.fill();}
-    if(d.ghost){ctx.globalAlpha=.48;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-9,-24,7,0,Math.PI*2);ctx.fill();}
+    if(d.health < d.maxHealth){ctx.fillStyle='#fff';for(let i=0;i<d.health;i++)oval(-8+i*11,27,3,3,'#ffe484');}
     ctx.restore();
   }
   function drawObject(o) {
@@ -358,7 +474,7 @@
   }
   function drawGame() {
     drawBackdrop();
-    ctx.save();ctx.beginPath();ctx.rect(0,0,W,455);ctx.clip();ctx.translate(-state.camera,0);
+    ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();ctx.translate(-state.camera,0);
     for(const object of state.objects) drawObject(object);
     for(const dino of state.dinos) drawDino(dino);
     for(const star of state.stars){ctx.save();ctx.translate(star.x,star.y+Math.sin(state.time*3+star.phase)*5);ctx.rotate(Math.sin(state.time*2+star.phase)*.12);ctx.fillStyle=star.kind==='coin'?'#ffca58':'#fff38c';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,15,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(star.kind==='coin'?'★':'✦',0,0);ctx.restore();}
@@ -369,14 +485,14 @@
     ctx.restore();
     for(const player of state.players){drawShark(player.x,player.y,player.color,player.angle,player.avatar,player.wobble,state.power==='GIANT SHARK'?1.45:1);
       if(player.avatar){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.shadowColor='#302048';ctx.shadowBlur=4;ctx.fillText(player.name,player.x,player.y+(state.power==='GIANT SHARK'?60:48));ctx.shadowBlur=0;}}
-    rounded(12,10,174,55,18);ctx.fillStyle='#302047dd';ctx.fill();ctx.fillStyle='#fff';ctx.font='900 17px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('★ '+state.coins+'  💥 '+state.smashes,25,29);ctx.font='bold 10px system-ui';ctx.fillText('🦖 ISLAND PARTY',27,51);
+    rounded(12,10,174,55,18);ctx.fillStyle='#302047dd';ctx.fill();ctx.fillStyle='#fff';ctx.font='900 17px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('★ '+state.coins+'  💥 '+state.smashes,25,29);ctx.font='bold 10px system-ui';ctx.fillText(`DINOS: ${state.discovered.size}/${collectionKinds.length}`,27,51);
     drawButton(195,16,120,49,'#ef9b53',state.speed===50?'FASTER »':'« SLOWER');
     drawButton(820,16,124,49,state.theme==='night'?'#f6ac52':'#574c80',state.theme==='night'?'☀️ DAY':'🌙 NIGHT');
     if(state.messageTime>0){rounded(329,14,317,40,18);ctx.fillStyle='#36214ddd';ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText(state.message,487,35,305);}
     if(state.bannerTime>0){ctx.globalAlpha=Math.min(1,state.bannerTime);rounded(220,95,520,75,24);ctx.fillStyle='#40335cdd';ctx.fill();ctx.strokeStyle='#fff4a4';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='900 24px system-ui';ctx.fillText(state.banner,480,139,490);ctx.globalAlpha=1;}
     if(state.powerTime>0){ctx.fillStyle='#fff';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(`✨ ${state.power} ${Math.ceil(state.powerTime)}s`,480,87);}
     rounded(8,462,944,69,22);ctx.fillStyle='#32204ed9';ctx.fill();
-    tools.forEach((tool,i)=>{const x=285+i*104;rounded(x,469,86,55,17);ctx.fillStyle=state.tool===tool.key?tool.color:'#5d4a7d';ctx.fill();if(state.tool===tool.key){ctx.strokeStyle='#fff6ac';ctx.lineWidth=3;ctx.stroke();}ctx.font='23px system-ui';ctx.textAlign='center';ctx.fillText(tool.emoji,x+43,493);ctx.font='bold 9px system-ui';ctx.fillStyle='#fff';ctx.fillText(tool.label,x+43,517);});
+    tools.forEach((tool,i)=>{const x=285+i*104;rounded(x,469,86,55,17);ctx.fillStyle=state.tool===tool.key?tool.color:'#5d4a7d';ctx.fill();if(state.tool===tool.key){ctx.strokeStyle='#fff6ac';ctx.lineWidth=3;ctx.stroke();}ctx.font='23px system-ui';ctx.textAlign='center';ctx.fillText(tool.key==='dino' && state.dinoIndex>=0?roster[state.dinoIndex].emoji:tool.emoji,x+43,493);ctx.font='bold 9px system-ui';ctx.fillStyle='#fff';ctx.fillText(tool.key==='dino' && state.dinoIndex>=0?roster[state.dinoIndex].name:tool.label,x+43,517,82);});
     ctx.font='600 12px system-ui';ctx.textAlign='left';ctx.fillStyle='#fff';ctx.fillText(state.tool==='none'?'DRAG A SHARK · TAP TO SPLAT':'PICK A TOY, THEN TAP THE ISLAND',23,496);
   }
   function update(dt) {
@@ -410,7 +526,7 @@
       if(player.popTimer){player.popTimer-=dt;if(player.popTimer<=0){player.popTimer=0;player.x=rand(170,800);player.y=rand(285,410);player.tx=player.x;player.ty=player.y;}}
       for(let i=state.stars.length-1;i>=0;i--){const star=state.stars[i];if(Math.hypot(star.x-worldX(player.x),star.y-player.y)<(player.avatar?.assist?76:state.power==='GIANT SHARK'?85:50)){state.stars.splice(i,1);state.coins++;puff(star.x,star.y,9,'#fff49b',true);sound('sparkle');if(state.coins%25===0)setMessage(`${state.coins} STARS! SUPER SWIMMER!`);}}
     }
-    for(let i=state.dinos.length-1;i>=0;i--){const dino=state.dinos[i];dino.x+=dino.vx*dt;dino.y+=Math.sin(state.time*2+dino.wobble)*2.5*dt;dino.wobble=Math.max(0,dino.wobble-dt);if(dino.popTimer){dino.popTimer-=dt;if(dino.popTimer<=0)state.dinos.splice(i,1);}}
+    for(let i=state.dinos.length-1;i>=0;i--){const dino=state.dinos[i];dino.x+=dino.vx*dt*(dino.kind==='raptor' ? 1.2+Math.sin(state.time*5+dino.phase)*.8 : 1);dino.wobble=Math.max(0,dino.wobble-dt);dino.invulnerable=Math.max(0,dino.invulnerable-dt);if(dino.kind==='trex' && Math.sin(state.time*dino.speed*2+dino.phase)>.985 && dino.x>state.camera && dino.x<state.camera+W)state.shake=Math.max(state.shake,.7);if(dino.popTimer){dino.popTimer-=dt;if(dino.popTimer<=0)state.dinos.splice(i,1);}}
     for(const object of state.objects){object.wobble=Math.max(0,(object.wobble||0)-dt);if(object.type==='fish')object.y+=Math.sin(state.time*4+object.x)*26*dt;if(object.type==='block'&&!object.vy)object.y+=Math.sin(state.time*3+object.x)*8*dt;if(object.vy){object.vy+=155*dt;object.y+=object.vy*dt;if(object.y>415){object.y=415;object.vy*=-.3;}}}
     for(const shot of state.shots){shot.t+=dt;const f=Math.min(1,shot.t/.32);shot.x+=(shot.tx-shot.x)*f;shot.y+=(shot.ty-shot.y)*f;if(shot.t>.32&&!shot.hit){shot.hit=true;const target=shot.target||targetFor(shot.tx,shot.ty,null);if(target)hit(target,shot.fancy);else puff(shot.tx,shot.ty,7,'#8cf5ff',shot.fancy);}}
     state.shots=state.shots.filter(s=>s.t<.45);
