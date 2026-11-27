@@ -10,7 +10,7 @@
     Isaiah: { color: '#be74ff', hoodie: '#eee0bd', hair: '#38281f', style: 'short', eyes: '#4a7856', fancy: true }
   };
   const state = {
-    screen: 'picker', selected: [], players: [], objects: [], dinos: [], shots: [], particles: [], pointers: new Map(), theme: 'night', tool: 'none', time: 0, shake: 0, message: 'Pick your rider(s)!', messageTime: 4, audio: null, lastFrame: 0, scale: 1, ox: 0, oy: 0,
+    screen: 'picker', selected: [], players: [], objects: [], dinos: [], shots: [], particles: [], pointers: new Map(), theme: 'night', tool: 'none', time: 0, shake: 0, message: 'Pick your rider(s)!', messageTime: 4, audio: null, lastFrame: 0, scale: 1, ox: 0, oy: 0, camera: 0, speed: 50, nextSpawn: 920, biome: 0, previousBiome: 0, biomeTime: 0, biomeLength: 48, transition: 1, bannerTime: 0, banner: '', stars: [], coins: 0, smashes: 0, power: null, powerTime: 0, powerIndex: 0,
   };
   const tools = [
     { key: 'block', label: 'BLOCKS', emoji: '🧱', color: '#f39b42' },
@@ -18,6 +18,21 @@
     { key: 'shark', label: 'SHARK', emoji: '🦈', color: '#69c9f3' },
     { key: 'none', label: 'PLAY!', emoji: '✨', color: '#be7cff' }
   ];
+  const biomes = [
+    { name: 'HAUNTED PUMPKIN ISLAND', sky: ['#38205f','#a25686'], day: ['#83c8ea','#f5ceab'], hill: '#71638b', land: '#63bc77', water: '#64d1d2', tree: '#638e70' },
+    { name: 'SUNNY DINO JUNGLE', sky: ['#444f91','#9f82b6'], day: ['#77d8fa','#eaf4a5'], hill: '#78aa82', land: '#56c77b', water: '#55cfce', tree: '#359c6b' },
+    { name: 'VOLCANO ISLAND', sky: ['#573669','#a36a83'], day: ['#87c9ee','#ffd69a'], hill: '#a47786', land: '#84ba73', water: '#68bcd0', tree: '#6a9666' },
+    { name: 'CANDY REEF', sky: ['#60438d','#d481bb'], day: ['#94d7fa','#ffdbec'], hill: '#cf9dd0', land: '#8cdbb2', water: '#75ddec', tree: '#d78cbb' },
+    { name: 'ICE CAVE GLACIER', sky: ['#233f78','#7899c2'], day: ['#9ad8fa','#ebfaff'], hill: '#91bad1', land: '#b6e6e4', water: '#80c9e9', tree: '#8bc6d4' }
+  ];
+  const rgb = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16));
+  const blend = (a,b,t) => '#'+rgb(a).map((v,i) => Math.round(v+(rgb(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
+  const palette = () => {
+    const a=biomes[state.previousBiome], b=biomes[state.biome], t=state.transition;
+    return { skyTop: blend(a[state.theme==='night'?'sky':'day'][0],b[state.theme==='night'?'sky':'day'][0],t), skyBottom: blend(a[state.theme==='night'?'sky':'day'][1],b[state.theme==='night'?'sky':'day'][1],t), hill:blend(a.hill,b.hill,t), land:blend(a.land,b.land,t), water:blend(a.water,b.water,t), tree:blend(a.tree,b.tree,t) };
+  };
+  const screenX = x => x-state.camera;
+  const worldX = x => x+state.camera;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
   const rounded = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
@@ -64,9 +79,10 @@
       { type: 'rock', x: 628, y: 395, size: 1, health: 2 }, { type: 'tree', x: 852, y: 295, size: .8, health: 2 },
       { type: 'pumpkin', x: 490, y: 320, size: .8, health: 1 }, { type: 'rock', x: 368, y: 409, size: .7, health: 2 },
     ];
+    state.camera=0; state.nextSpawn=920; state.biome=0; state.previousBiome=0; state.biomeTime=0; state.transition=1; state.biomeLength=48; state.bannerTime=3; state.banner=biomes[0].name; state.stars=[]; state.coins=0; state.smashes=0; state.power=null; state.powerTime=0;
     state.screen = 'game'; state.tool = 'none'; sound('join'); setMessage('Ready, set, SPLASH! Drag to swim!');
   }
-  function makeDino(x, y) { return { x, y, vx: rand(-14, 14), vy: 0, wobble: rand(0, 6), spin: 0, color: ['#8cdb8a', '#ff9cc3', '#8de1e6'][Math.floor(rand(0, 3))], ghost: Math.random() > .45, size: rand(.8, 1.12) }; }
+  function makeDino(x, y, kind = 'dino') { return { x, y, vx: rand(-14, 14), vy: 0, wobble: rand(0, 6), spin: 0, kind, color: ['#8cdb8a', '#ff9cc3', '#8de1e6'][Math.floor(rand(0, 3))], ghost: kind === 'dino' && Math.random() > .45, size: rand(.8, 1.12) }; }
   function toWorld(event) {
     const rect = canvas.getBoundingClientRect(), dpr = canvas.width / rect.width;
     return { x: (event.clientX - rect.left) * dpr, y: (event.clientY - rect.top) * dpr };
@@ -90,10 +106,11 @@
     return null;
   }
   function spawnAt(x, y, kind) {
-    if (kind === 'block') state.objects.push({ type: 'block', x, y, size: rand(.75, 1.1), health: 2, vx: rand(-25, 25), vy: -30 });
-    if (kind === 'dino') state.dinos.push(makeDino(x, y));
-    if (kind === 'shark') state.players.push({ ...makePlayer(state.selected[Math.min(state.players.length, state.selected.length - 1)] || 'Jack', state.players.length), x, y, tx: x, ty: y, name: 'Shark buddy', avatar: null });
-    sound('plop'); puff(x, y, 12, '#f8cf68'); setMessage(kind === 'block' ? 'A wobbly block!' : kind === 'dino' ? 'A new dino pal!' : 'Shark buddy joins the splash!');
+    const wx=worldX(x);
+    if (kind === 'block') state.objects.push({ type: 'block', x: wx, y, size: rand(.75, 1.1), health: 2, vx: rand(-25, 25), vy: -30 });
+    if (kind === 'dino') state.dinos.push(makeDino(wx, y));
+    if (kind === 'shark' && state.players.length < 6) state.players.push({ ...makePlayer(state.selected[Math.min(state.players.length, state.selected.length - 1)] || 'Jack', state.players.length), x, y, tx: x, ty: y, name: 'Shark buddy', avatar: null });
+    sound('plop'); puff(wx, y, 12, '#f8cf68'); setMessage(kind === 'block' ? 'A wobbly block!' : kind === 'dino' ? 'A new dino pal!' : 'Shark buddy joins the splash!');
   }
   function handleDown(event) {
     event.preventDefault(); startAudio(); canvas.setPointerCapture(event.pointerId);
@@ -110,6 +127,7 @@
       }
       return;
     }
+    if (p.x >= 198 && p.x <= 316 && p.y < 70) { state.speed = state.speed === 50 ? 85 : 50; sound('pop'); setMessage(state.speed === 85 ? 'ZOOM ZOOM!' : 'Easy cruising!'); return; }
     if (p.x > 820 && p.y < 105) { state.theme = state.theme === 'night' ? 'day' : 'night'; sound('theme'); setMessage(state.theme === 'day' ? 'Sunny island time!' : 'Pumpkin moon time!'); return; }
     const tool = toolbarHit(p.x, p.y);
     if (tool) { state.tool = state.tool === tool ? 'none' : tool; sound('pop'); return; }
@@ -133,7 +151,7 @@
     const pointer = state.pointers.get(event.pointerId); if (!pointer) return;
     const p = logical(event); if (Math.hypot(p.x - pointer.startX, p.y - pointer.startY) > 14) pointer.moved = true;
     pointer.x = p.x; pointer.y = p.y;
-    if (pointer.player) { pointer.player.tx = clamp(p.x, 80, 890); pointer.player.ty = clamp(p.y, 245, 425); }
+    if (pointer.player) { pointer.player.tx = clamp(p.x, 80, 890); pointer.player.ty = clamp(p.y, 115, 425); }
   }
   function handleUp(event) {
     const pointer = state.pointers.get(event.pointerId); if (!pointer) return;
@@ -153,7 +171,8 @@
     let target = null, best = Infinity;
     const candidates = [...state.dinos, ...state.players.filter(player => player !== shooter), ...state.objects];
     for (const item of candidates) {
-      const d = Math.hypot((item.x || 0) - x, (item.y || 0) - y);
+      const ix=state.players.includes(item)?worldX(item.x):item.x;
+      const d = Math.hypot(ix - x, item.y - y);
       const range = item.type ? (shooter?.avatar?.assist ? 125 : 84) : (shooter?.avatar?.assist ? 180 : 130);
       if (d < range && d < best) { target = item; best = d; }
     }
@@ -162,19 +181,21 @@
   function fire(x, y, shooter) {
     if (!shooter) return;
     const fancy = shooter.avatar?.fancy, assist = shooter.avatar?.assist;
-    let target = targetFor(x, y, shooter);
+    const wx=worldX(x);
+    let target = targetFor(wx, y, shooter);
     if ((assist || fancy) && !target) {
       const candidates = [...state.dinos, ...state.players.filter(player => player !== shooter)];
-      target = candidates.reduce((best, item) => Math.hypot(item.x - shooter.x, item.y - shooter.y) < (best ? Math.hypot(best.x - shooter.x, best.y - shooter.y) : 250) ? item : best, null);
+      target = candidates.reduce((best, item) => Math.hypot((state.players.includes(item)?worldX(item.x):item.x) - worldX(shooter.x), item.y - shooter.y) < (best ? Math.hypot((state.players.includes(best)?worldX(best.x):best.x) - worldX(shooter.x), best.y - shooter.y) : 250) ? item : best, null);
     }
-    if (assist && target && Math.hypot(target.x - x, target.y - y) > 110) return fire(target.x, target.y, { ...shooter, avatar: null });
-    const aimedX = target ? target.x : x, aimedY = target ? target.y : y;
-    const count = fancy ? 3 : 1;
-    for (let i = 0; i < count; i++) state.shots.push({ x: shooter.x, y: shooter.y - 20, tx: aimedX + (i - 1) * (fancy ? 24 : 0), ty: aimedY, t: 0, target, fancy, color: fancy ? '#ffbcf0' : '#8cf5ff' });
+    if (assist && target && Math.hypot((state.players.includes(target)?worldX(target.x):target.x) - wx, target.y - y) > 110) return fire(state.players.includes(target)?target.x:screenX(target.x), target.y, { ...shooter, avatar: null });
+    const aimedX = target ? (state.players.includes(target)?worldX(target.x):target.x) : wx, aimedY = target ? target.y : y;
+    const count = state.power === 'RAINBOW BLASTER' ? 5 : fancy ? 3 : 1;
+    for (let i = 0; i < count; i++) state.shots.push({ x: worldX(shooter.x), y: shooter.y - 20, tx: aimedX + (i - (count-1)/2) * (count>1 ? 18 : 0), ty: aimedY, t: 0, target, fancy: fancy || !!state.power, color: state.power === 'RAINBOW BLASTER' ? ['#ff80bb','#ffdb70','#8efba1','#7bdfff','#bc92ff'][i] : fancy ? '#ffbcf0' : '#8cf5ff' });
     sound('splat');
   }
   function puff(x, y, count, color, fancy = false) {
     const n = fancy ? count * 2 : count;
+    if (state.particles.length > 230) state.particles.splice(0, state.particles.length-200);
     for (let i = 0; i < n; i++) state.particles.push({ x, y, vx: rand(-145, 145), vy: rand(-180, 30), t: 0, life: rand(.6, 1.35), color: Math.random() > .5 && fancy ? ['#ff85d3', '#ffe77c', '#8ef6ff'][Math.floor(rand(0, 3))] : color, size: rand(3, fancy ? 9 : 7), star: fancy && Math.random() > .55 });
   }
   function hit(target, fancy = false) {
@@ -182,21 +203,47 @@
     target.wobble = 1.1; target.spin = (target.spin || 0) + (Math.random() > .5 ? 8 : -8);
     if (target.type) {
       if (!state.objects.includes(target)) return;
-      target.health--;
+      target.health -= state.power === 'GIANT SHARK' ? 5 : 1;
       puff(target.x, target.y - 15, 14, target.type === 'tree' ? '#9bde64' : '#ffcb73', fancy);
       if (target.health <= 0) {
         state.objects.splice(state.objects.indexOf(target), 1);
-        puff(target.x, target.y - 15, 24, '#ffe88a', fancy); setMessage('BOING! Silly smash!'); state.shake = Math.max(state.shake, 5);
+        puff(target.x, target.y - 15, 24, '#ffe88a', fancy); celebrateSmash(); state.shake = Math.max(state.shake, 5);
       } else setMessage('Wobble wobble!');
     } else if (state.dinos.includes(target) || state.players.includes(target)) {
       if (target.popTimer) return;
       target.popTimer = .48;
-      puff(target.x, target.y - 10, 20, '#fff08b', fancy || target.avatar?.fancy);
-      setMessage('Dino confetti! Everyone is okay!'); state.shake = Math.max(state.shake, 3);
+      puff(state.players.includes(target)?worldX(target.x):target.x, target.y - 10, 20, '#fff08b', fancy || target.avatar?.fancy);
+      celebrateSmash(); state.shake = Math.max(state.shake, 3);
     }
     sound('pop');
   }
 
+  function celebrateSmash() {
+    state.smashes++;
+    if(state.smashes%20===0) {
+      state.power=['RAINBOW BLASTER','GIANT SHARK','RAPID CONFETTI'][state.powerIndex++%3];
+      state.powerTime=10; state.bannerTime=3; state.banner=`POWER-UP! ${state.power}!`; setMessage(state.banner); sound('sparkle');
+    } else setMessage('BOING! Silly smash!');
+    if(state.smashes%100===0) {state.banner=`${state.smashes} SMASHES! WOW!`;state.bannerTime=3;setMessage(state.banner);}
+  }
+  function generateAhead() {
+    while(state.nextSpawn < state.camera+W+500) {
+      const x=state.nextSpawn, biome=state.biome;
+      if(state.objects.length<85) {
+        const kinds=biome===0?['pumpkin','tree','rock','house','block','fish']:biome===1?['tree','tree','rock','house','block','fish']:biome===2?['rock','tree','block','house','pumpkin','fish']:biome===3?['block','house','tree','pumpkin','rock','fish']:['rock','block','tree','house','rock','fish'];
+        const type=kinds[Math.floor(rand(0,kinds.length))];
+        state.objects.push({type,x:x+rand(-45,45),y:type==='tree'?rand(325,385):type==='block'?rand(350,410):type==='fish'?rand(380,425):rand(365,415),size:rand(.75,1.25),health:type==='house'?3:type==='pumpkin'?1:2,spin:0,wobble:0});
+      }
+      if(state.dinos.length<27 && Math.random()<.72) {const kind=Math.random()<.22?'longneck':Math.random()<.18?'ptero':'dino';state.dinos.push(makeDino(x+rand(55,130),kind==='ptero'?rand(220,300):rand(335,405),kind));}
+      if(state.stars.length<32) state.stars.push({x:x+rand(50,190),y:rand(345,420),phase:rand(0,6),kind:Math.random()<.5?'star':'coin'});
+      if(Math.floor(x/1050)!==Math.floor((x+245)/1050) && state.objects.length<85) {
+        const type=['tower','parade','volcano','octopus'][Math.floor(x/1050)%4];
+        state.objects.push({type,x:x+125,y:407,size:1,health:5,wobble:0,spin:0});
+        if(type==='parade' && state.dinos.length<24) for(let i=0;i<4;i++) state.dinos.push(makeDino(x+30+i*65,365+i%2*25,i%2?'longneck':'dino'));
+      }
+      state.nextSpawn+=rand(195,265);
+    }
+  }
   function drawAvatar(x, y, avatar, scale = 1) {
     if (!avatar) return;
     ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
@@ -226,11 +273,17 @@
   function drawDino(d) {
     ctx.save(); ctx.translate(d.x, d.y + Math.sin(state.time*3+d.wobble)*3*d.wobble); ctx.rotate(d.spin * Math.min(1, d.wobble) + Math.sin(state.time*2+d.wobble)*.035); ctx.scale(d.size,d.size);
     ctx.globalAlpha = d.ghost ? .83 : 1; ctx.fillStyle = d.color;
+    if(d.kind==='ptero') {
+      ctx.beginPath();ctx.moveTo(-37,-5);ctx.quadraticCurveTo(-22,-43,0,-11);ctx.quadraticCurveTo(20,-42,39,-5);ctx.quadraticCurveTo(21,-13,0,4);ctx.quadraticCurveTo(-18,-12,-37,-5);ctx.fill();
+      ctx.beginPath();ctx.ellipse(0,0,16,13,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(10,-4);ctx.lineTo(34,4);ctx.lineTo(12,8);ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(9,-4,4,0,Math.PI*2);ctx.fill();ctx.fillStyle='#38344f';ctx.beginPath();ctx.arc(10,-4,2,0,Math.PI*2);ctx.fill();ctx.restore();return;
+    }
+    if(d.kind==='longneck') { ctx.beginPath();ctx.moveTo(13,3);ctx.quadraticCurveTo(22,-35,20,-55);ctx.quadraticCurveTo(24,-75,42,-63);ctx.quadraticCurveTo(50,-51,33,-48);ctx.lineTo(30,8);ctx.fill(); }
     ctx.beginPath(); ctx.ellipse(0,0,27,19,0,0,Math.PI*2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(-18,5); ctx.quadraticCurveTo(-43,25,-55,17); ctx.quadraticCurveTo(-39,10,-28,-6); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(19,-17,14,21,-.3,0,Math.PI*2); ctx.fill();
+    if(d.kind!=='longneck'){ctx.beginPath(); ctx.ellipse(19,-17,14,21,-.3,0,Math.PI*2); ctx.fill();}
     ctx.beginPath(); ctx.moveTo(10,-29); ctx.lineTo(8,-38); ctx.lineTo(18,-31); ctx.moveTo(22,-31); ctx.lineTo(29,-38); ctx.lineTo(30,-27); ctx.fill();
-    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(23,-23,6,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#333753'; ctx.beginPath(); ctx.arc(25,-23,2.6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(d.kind==='longneck'?36:23,d.kind==='longneck'?-60:-23,6,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#333753'; ctx.beginPath(); ctx.arc(d.kind==='longneck'?38:25,d.kind==='longneck'?-60:-23,2.6,0,Math.PI*2); ctx.fill();
     ctx.strokeStyle='#795469'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(28,-10,5,.2,2.7); ctx.stroke();
     ctx.fillStyle='#fff4da'; for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-5+i*8,-16);ctx.lineTo(-1+i*8,-24);ctx.lineTo(3+i*8,-16);ctx.fill();}
     if(d.ghost){ctx.globalAlpha=.48;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-9,-24,7,0,Math.PI*2);ctx.fill();}
@@ -238,7 +291,19 @@
   }
   function drawObject(o) {
     ctx.save(); ctx.translate(o.x,o.y); ctx.rotate(o.spin*Math.min(1,o.wobble||0)); ctx.scale(o.size,o.size);
-    if(o.type==='tree'){
+    if(o.type==='tower') {
+      for(let i=0;i<8;i++){ctx.save();ctx.translate(Math.sin(state.time*2+i)*5,-i*25);ctx.rotate(Math.sin(state.time*2+i)*.05);ctx.fillStyle=['#ff96bb','#ffe079','#79dcc6','#b99aff'][i%4];rounded(-32,-20,64,24,5);ctx.fill();ctx.restore();}
+    } else if(o.type==='parade') {
+      ctx.fillStyle='#f5b3d8';rounded(-55,-80,110,65,20);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 17px system-ui';ctx.textAlign='center';ctx.fillText('PARADE!',0,-45);
+    } else if(o.type==='volcano') {
+      ctx.fillStyle='#8c789f';ctx.beginPath();ctx.moveTo(-75,6);ctx.lineTo(-25,-105);ctx.lineTo(29,-105);ctx.lineTo(80,6);ctx.fill();ctx.fillStyle='#ffb5d0';ctx.beginPath();ctx.ellipse(2,-105,29,8,0,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<8;i++){ctx.fillStyle=['#ffe47b','#90efdf','#ff9ecc'][i%3];ctx.beginPath();ctx.arc(Math.sin(state.time*1.7+i*3)*30,-125-(state.time*38+i*20)%75,4,0,Math.PI*2);ctx.fill();}
+    } else if(o.type==='octopus') {
+      ctx.strokeStyle='#ed82be';ctx.lineWidth=12;ctx.lineCap='round';for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo((i-2)*10,-25);ctx.quadraticCurveTo((i-2)*35,28+Math.sin(state.time*3+i)*10,(i-2)*36,3);ctx.stroke();}
+      ctx.fillStyle='#f299cf';ctx.beginPath();ctx.ellipse(0,-55,48,54,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';for(let i of [-17,17]){ctx.beginPath();ctx.arc(i,-64,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#45364e';ctx.beginPath();ctx.arc(i+2,-62,4,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';}ctx.strokeStyle='#753960';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-47,13,0,Math.PI);ctx.stroke();
+    } else if(o.type==='fish') {
+      ctx.fillStyle='#f7bb70';ctx.beginPath();ctx.ellipse(0,-10,22,12,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(-17,-10);ctx.lineTo(-33,-21);ctx.lineTo(-33,0);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(10,-13,4,0,Math.PI*2);ctx.fill();
+    } else if(o.type==='tree'){
       ctx.fillStyle='#986242';ctx.fillRect(-7,-22,14,38);ctx.fillStyle=state.theme==='night'?'#547c69':'#48a865';
       for(const [x,y,r] of [[-14,-30,22],[12,-36,25],[0,-53,24]]){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
       ctx.fillStyle='#ffdc78';ctx.beginPath();ctx.arc(9,-38,3,0,Math.PI*2);ctx.fill();
@@ -255,16 +320,19 @@
     ctx.restore();
   }
   function drawBackdrop() {
-    const night = state.theme === 'night';
-    const sky = ctx.createLinearGradient(0,0,0,H); sky.addColorStop(0,night?'#38205f':'#84dafa'); sky.addColorStop(.62,night?'#a25686':'#d6f5cb'); sky.addColorStop(1,night?'#372750':'#71c9d4'); ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-    if(night){ctx.fillStyle='#fff1ae';ctx.beginPath();ctx.arc(825,77,39,0,Math.PI*2);ctx.fill();ctx.fillStyle='#38205f';ctx.beginPath();ctx.arc(842,62,37,0,Math.PI*2);ctx.fill();
-      for(let i=0;i<24;i++){const x=(i*173+51)%W,y=(i*71+24)%220;ctx.globalAlpha=.5+Math.sin(state.time*2+i)*.2;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,1.6,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
+    const colors=palette(), night=state.theme==='night';
+    const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,colors.skyTop);sky.addColorStop(.75,colors.skyBottom);sky.addColorStop(1,colors.water);ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+    if(night){ctx.fillStyle='#fff1ae';ctx.beginPath();ctx.arc(825,77,39,0,Math.PI*2);ctx.fill();ctx.fillStyle=colors.skyTop;ctx.beginPath();ctx.arc(842,62,37,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<24;i++){const x=((i*173+51-state.camera*.06)%W+W)%W,y=(i*71+24)%220;ctx.globalAlpha=.5+Math.sin(state.time*2+i)*.2;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,1.6,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
     }else{ctx.fillStyle='#ffe76a';ctx.beginPath();ctx.arc(825,77,40,0,Math.PI*2);ctx.fill();}
-    ctx.fillStyle=night?'#4a4175':'#a4cf9b';ctx.beginPath();ctx.ellipse(505,392,525,150,0,Math.PI,Math.PI*2);ctx.fill();
-    ctx.fillStyle=night?'#63bc77':'#74d777';ctx.beginPath();ctx.ellipse(504,390,430,122,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle=night?'#64d1d2':'#75e1e5';ctx.fillRect(0,425,W,115);ctx.fillStyle=night?'#48b6c4':'#55c7d2';
-    for(let i=0;i<9;i++){const x=(i*139+((state.time*17)%139))%W;ctx.beginPath();ctx.ellipse(x,459+(i%3)*22,24,3,0,0,Math.PI*2);ctx.fill();}
-    for(let i=0;i<10;i++){const x=(i*101+45)%W, y=340+(i%3)*27; ctx.fillStyle=night?'#60c56e':'#58bc6b';ctx.beginPath();ctx.ellipse(x,y,11,4,-.4,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle=colors.hill;
+    for(let i=-1;i<5;i++){const x=i*360-((state.camera*.18)%360);ctx.beginPath();ctx.ellipse(x+145,360,240,110,0,Math.PI,Math.PI*2);ctx.fill();}
+    ctx.fillStyle=colors.land;
+    for(let i=-1;i<8;i++){const x=i*190-((state.camera*.42)%190);ctx.beginPath();ctx.ellipse(x+95,407,130,89,0,Math.PI,Math.PI*2);ctx.fill();}
+    // Foreground trunks move faster than the distant hills.
+    for(let i=-1;i<10;i++){const x=i*150+45-((state.camera*.72)%150);ctx.fillStyle='#725d73';ctx.fillRect(x-5,333+(i%3)*10,10,80);ctx.fillStyle=colors.tree;for(let j=0;j<3;j++){ctx.beginPath();ctx.arc(x+(j-1)*12,330+(i%3)*10-j%2*10,20,0,Math.PI*2);ctx.fill();}}
+    ctx.fillStyle=colors.water;ctx.fillRect(0,425,W,115);ctx.fillStyle=night?'#a9eff2':'#e8ffff';
+    for(let i=-1;i<13;i++){const x=i*95-((state.camera*.92+state.time*10)%95);ctx.globalAlpha=.4;ctx.beginPath();ctx.ellipse(x,455+(i%3)*22,25,3,0,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
   }
   function drawButton(x,y,w,h,color,label,selected=false) {
     ctx.save();ctx.shadowColor='#1b153c88';ctx.shadowBlur=8;ctx.shadowOffsetY=4;rounded(x,y,w,h,19);ctx.fillStyle=color;ctx.fill();ctx.shadowColor='transparent';
@@ -290,41 +358,60 @@
   }
   function drawGame() {
     drawBackdrop();
+    ctx.save();ctx.beginPath();ctx.rect(0,0,W,455);ctx.clip();ctx.translate(-state.camera,0);
     for(const object of state.objects) drawObject(object);
     for(const dino of state.dinos) drawDino(dino);
-    for(const player of state.players)drawShark(player.x,player.y,player.color,player.angle,player.avatar,player.wobble,1);
+    for(const star of state.stars){ctx.save();ctx.translate(star.x,star.y+Math.sin(state.time*3+star.phase)*5);ctx.rotate(Math.sin(state.time*2+star.phase)*.12);ctx.fillStyle=star.kind==='coin'?'#ffca58':'#fff38c';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,15,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(star.kind==='coin'?'★':'✦',0,0);ctx.restore();}
     for(const shot of state.shots){ctx.globalAlpha=Math.max(0,1-shot.t/.42);ctx.fillStyle=shot.color;ctx.beginPath();ctx.arc(shot.x,shot.y,shot.fancy?13:10,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(shot.x-3,shot.y-3,3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
     for(const particle of state.particles){ctx.globalAlpha=Math.max(0,1-particle.t/particle.life);ctx.fillStyle=particle.color;
       if(particle.star){ctx.save();ctx.translate(particle.x,particle.y);ctx.rotate(particle.t*6);ctx.font=`bold ${particle.size*2}px system-ui`;ctx.textAlign='center';ctx.fillText('✦',0,0);ctx.restore();}
       else {ctx.beginPath();ctx.arc(particle.x,particle.y,particle.size*(1-particle.t/particle.life*.4),0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
-    // Rider labels make shared play easy to follow.
-    for(const player of state.players){if(player.avatar){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.shadowColor='#302048';ctx.shadowBlur=4;ctx.fillText(player.name,player.x,player.y+48);ctx.shadowBlur=0;}}
-    rounded(15,12,176,48,18);ctx.fillStyle='#302047cc';ctx.fill();ctx.fillStyle='#fff';ctx.font='900 19px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('🦖  ISLAND PARTY',29,37);
+    ctx.restore();
+    for(const player of state.players){drawShark(player.x,player.y,player.color,player.angle,player.avatar,player.wobble,state.power==='GIANT SHARK'?1.45:1);
+      if(player.avatar){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.shadowColor='#302048';ctx.shadowBlur=4;ctx.fillText(player.name,player.x,player.y+(state.power==='GIANT SHARK'?60:48));ctx.shadowBlur=0;}}
+    rounded(12,10,174,55,18);ctx.fillStyle='#302047dd';ctx.fill();ctx.fillStyle='#fff';ctx.font='900 17px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('★ '+state.coins+'  💥 '+state.smashes,25,29);ctx.font='bold 10px system-ui';ctx.fillText('🦖 ISLAND PARTY',27,51);
+    drawButton(195,16,120,49,'#ef9b53',state.speed===50?'FASTER »':'« SLOWER');
     drawButton(820,16,124,49,state.theme==='night'?'#f6ac52':'#574c80',state.theme==='night'?'☀️ DAY':'🌙 NIGHT');
-    if(state.messageTime>0){rounded(315,14,327,40,18);ctx.fillStyle='#36214ddd';ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(state.message,478,35);}
+    if(state.messageTime>0){rounded(329,14,317,40,18);ctx.fillStyle='#36214ddd';ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText(state.message,487,35,305);}
+    if(state.bannerTime>0){ctx.globalAlpha=Math.min(1,state.bannerTime);rounded(220,95,520,75,24);ctx.fillStyle='#40335cdd';ctx.fill();ctx.strokeStyle='#fff4a4';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='900 24px system-ui';ctx.fillText(state.banner,480,139,490);ctx.globalAlpha=1;}
+    if(state.powerTime>0){ctx.fillStyle='#fff';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(`✨ ${state.power} ${Math.ceil(state.powerTime)}s`,480,87);}
     rounded(8,462,944,69,22);ctx.fillStyle='#32204ed9';ctx.fill();
-    tools.forEach((tool,i)=>{
-      const x=285+i*104;rounded(x,469,86,55,17);ctx.fillStyle=state.tool===tool.key?tool.color:'#5d4a7d';ctx.fill();if(state.tool===tool.key){ctx.strokeStyle='#fff6ac';ctx.lineWidth=3;ctx.stroke();}
-      ctx.font='23px system-ui';ctx.textAlign='center';ctx.fillText(tool.emoji,x+43,493);ctx.font='bold 9px system-ui';ctx.fillStyle='#fff';ctx.fillText(tool.label,x+43,517);
-    });
+    tools.forEach((tool,i)=>{const x=285+i*104;rounded(x,469,86,55,17);ctx.fillStyle=state.tool===tool.key?tool.color:'#5d4a7d';ctx.fill();if(state.tool===tool.key){ctx.strokeStyle='#fff6ac';ctx.lineWidth=3;ctx.stroke();}ctx.font='23px system-ui';ctx.textAlign='center';ctx.fillText(tool.emoji,x+43,493);ctx.font='bold 9px system-ui';ctx.fillStyle='#fff';ctx.fillText(tool.label,x+43,517);});
     ctx.font='600 12px system-ui';ctx.textAlign='left';ctx.fillStyle='#fff';ctx.fillText(state.tool==='none'?'DRAG A SHARK · TAP TO SPLAT':'PICK A TOY, THEN TAP THE ISLAND',23,496);
   }
   function update(dt) {
-    for (const pointer of state.pointers.values()) {
-      if (!pointer.shooter?.avatar?.fancy) continue;
-      pointer.repeat += dt;
-      if (pointer.repeat >= .2) { pointer.repeat %= .2; fire(pointer.x, pointer.y, pointer.shooter); pointer.fired = true; }
+    if(state.screen!=='game') {state.time+=dt;return;}
+    state.time+=dt;state.camera+=state.speed*dt;state.biomeTime+=dt;
+    if(state.biomeTime>=state.biomeLength){state.biomeTime=0;state.biomeLength=rand(44,56);state.previousBiome=state.biome;state.biome=(state.biome+1)%biomes.length;state.transition=0;state.bannerTime=3.5;state.banner=biomes[state.biome].name;setMessage('A new island to explore!');sound('sparkle');}
+    state.transition=Math.min(1,state.transition+dt/4);state.bannerTime=Math.max(0,state.bannerTime-dt);
+    if(state.powerTime>0){state.powerTime=Math.max(0,state.powerTime-dt);if(state.powerTime===0)state.power=null;}
+    generateAhead();
+    state.objects=state.objects.filter(o=>o.x>state.camera-150);
+    state.dinos=state.dinos.filter(d=>d.x>state.camera-150);
+    state.stars=state.stars.filter(star=>star.x>state.camera-50);
+    for(const pointer of state.pointers.values()) {
+      const rapid=state.power==='RAPID CONFETTI';
+      if(!pointer.shooter?.avatar?.fancy && !rapid) continue;
+      pointer.repeat+=dt;const interval=rapid?.12:.2;
+      if(pointer.repeat>=interval){pointer.repeat%=interval;fire(pointer.x,pointer.y,pointer.shooter||pointer.player||state.players[0]);pointer.fired=true;}
     }
-    state.time+=dt; if(state.messageTime>0)state.messageTime-=dt; state.shake=Math.max(0,state.shake-dt*14);
+    if(state.messageTime>0)state.messageTime-=dt;state.shake=Math.max(0,state.shake-dt*14);
     for(const player of state.players){
       const dx=player.tx-player.x,dy=player.ty-player.y,d=Math.hypot(dx,dy);
       player.x+=dx*Math.min(1,dt*4.5);player.y+=dy*Math.min(1,dt*4.5);player.angle=Math.atan2(dy,dx)*.25;
       player.wobble=Math.max(0,player.wobble-dt*1.8);
-      if(d>20&&state.time>player.smashAt){const close=state.objects.find(o=>Math.hypot(o.x-player.x,o.y-player.y)<62);if(close){hit(close,player.avatar?.fancy);player.smashAt=state.time+1.15;sound('chomp');}}
+      if(state.power==='GIANT SHARK') {
+        for(const object of state.objects.filter(o=>Math.hypot(o.x-worldX(player.x),o.y-player.y)<105)) hit(object,true);
+        for(const dino of state.dinos.filter(o=>!o.popTimer&&Math.hypot(o.x-worldX(player.x),o.y-player.y)<110)) hit(dino,true);
+      } else if(d>20&&state.time>player.smashAt){
+        const close=state.objects.find(o=>Math.hypot(o.x-worldX(player.x),o.y-player.y)<55);
+        if(close){hit(close,player.avatar?.fancy);player.smashAt=state.time+1.15;sound('chomp');}
+      }
       if(player.popTimer){player.popTimer-=dt;if(player.popTimer<=0){player.popTimer=0;player.x=rand(170,800);player.y=rand(285,410);player.tx=player.x;player.ty=player.y;}}
+      for(let i=state.stars.length-1;i>=0;i--){const star=state.stars[i];if(Math.hypot(star.x-worldX(player.x),star.y-player.y)<(player.avatar?.assist?76:state.power==='GIANT SHARK'?85:50)){state.stars.splice(i,1);state.coins++;puff(star.x,star.y,9,'#fff49b',true);sound('sparkle');if(state.coins%25===0)setMessage(`${state.coins} STARS! SUPER SWIMMER!`);}}
     }
-    for(const dino of state.dinos){dino.x+=dino.vx*dt;dino.y+=Math.sin(state.time*2+dino.wobble)*2.5*dt;if(dino.x<130||dino.x>860)dino.vx*=-1;dino.wobble=Math.max(0,dino.wobble-dt);if(dino.popTimer){dino.popTimer-=dt;if(dino.popTimer<=0){state.dinos.splice(state.dinos.indexOf(dino),1);state.dinos.push(makeDino(rand(260,790),rand(320,400)));}}}
-    for(const object of state.objects){object.wobble=Math.max(0,(object.wobble||0)-dt);if(object.vy){object.vy+=155*dt;object.y+=object.vy*dt;if(object.y>415){object.y=415;object.vy*=-.3;}}}
+    for(let i=state.dinos.length-1;i>=0;i--){const dino=state.dinos[i];dino.x+=dino.vx*dt;dino.y+=Math.sin(state.time*2+dino.wobble)*2.5*dt;dino.wobble=Math.max(0,dino.wobble-dt);if(dino.popTimer){dino.popTimer-=dt;if(dino.popTimer<=0)state.dinos.splice(i,1);}}
+    for(const object of state.objects){object.wobble=Math.max(0,(object.wobble||0)-dt);if(object.type==='fish')object.y+=Math.sin(state.time*4+object.x)*26*dt;if(object.type==='block'&&!object.vy)object.y+=Math.sin(state.time*3+object.x)*8*dt;if(object.vy){object.vy+=155*dt;object.y+=object.vy*dt;if(object.y>415){object.y=415;object.vy*=-.3;}}}
     for(const shot of state.shots){shot.t+=dt;const f=Math.min(1,shot.t/.32);shot.x+=(shot.tx-shot.x)*f;shot.y+=(shot.ty-shot.y)*f;if(shot.t>.32&&!shot.hit){shot.hit=true;const target=shot.target||targetFor(shot.tx,shot.ty,null);if(target)hit(target,shot.fancy);else puff(shot.tx,shot.ty,7,'#8cf5ff',shot.fancy);}}
     state.shots=state.shots.filter(s=>s.t<.45);
     for(const particle of state.particles){particle.t+=dt;particle.x+=particle.vx*dt;particle.y+=particle.vy*dt;particle.vy+=170*dt;particle.vx*=.99;}
