@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#29144c">
+<title>Shark & Dino Island (v5 test)</title>
+<style>
+:root{color-scheme:dark;background:#1b1033}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#1b1033;overscroll-behavior:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:none}#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font:700 22px system-ui;text-align:center;padding:24px}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Shark and Dino Island touch game" role="application" tabindex="0"></canvas>
+<div id="msg">Loading the island...</div>
+<script>
+(async()=>{
+const parts=["game.p1", "g01", "g02", "g03", "g04", "g05", "g06", "g07", "g08", "g09", "g10", "g11", "g12", "g13"],expected=90601,msg=document.getElementById('msg');
+try{
+const texts=await Promise.all(parts.map(p=>fetch(p+'.js',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(p+' '+r.status);return r.text()})));
+const code=(texts.join('')).replace(/\n+$/,'');
+if(code.length!==expected)throw new Error('size '+code.length+' vs '+expected);
+(0,eval)(code);
+msg.remove();
+}catch(err){msg.textContent='Oops, the island did not load ('+err.message+'). Try refreshing!';}
+})();
+</script>
+</body>
+</html>
