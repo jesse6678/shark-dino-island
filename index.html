@@ -18,7 +18,7 @@
 <script>
 (()=>{const c=document.getElementById('game'),f=()=>{c.style.width=innerWidth+'px';c.style.height=innerHeight+'px'};f();addEventListener('resize',f);addEventListener('orientationchange',()=>setTimeout(f,150));if(window.visualViewport)visualViewport.addEventListener('resize',f)})();
 (async()=>{
-const parts=["v5/game.p1", "v8/v5/g01", "v8/v5/g02", "v5/g03", "v5/g04", "v8/v5/g05", "v6/g06", "v5/g07", "v5/g08", "v5/g09", "v5/g10", "v8/v5/g11", "v8/v5/g12", "v5/g13"],expected=91775,msg=document.getElementById('msg');
+const parts=["v5/game.p1", "v10/v5/g01", "v10/v5/g01b", "v10/v5/g02", "v10/v5/g02b", "v5/g03", "v5/g04", "v8/v5/g05", "v6/g06", "v5/g07", "v5/g08", "v5/g09", "v5/g10", "v10/v5/g11", "v10/v5/g12", "v5/g13"],expected=95025,msg=document.getElementById('msg');
 try{
 const art=fetch('shark.js').then(r=>r.ok?r.text():'').catch(()=>'');
 const art2=fetch('avatars.js').then(r=>r.ok?r.text():'').catch(()=>'');
